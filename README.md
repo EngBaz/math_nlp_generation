@@ -7,74 +7,14 @@ Three progressively better approaches are implemented and compared here, each on
 
 ---
 
-## Table of Contents
-
-1. [Why This Problem Is Hard for Language Models](#1-why-this-problem-is-hard-for-language-models)
-2. [Approach 1 — Frozen GPT-2 with Few-Shot Prompting](#2-approach-1--frozen-gpt-2-with-few-shot-prompting)
-3. [Approach 2 — Fine-Tuned GPT-2 on Scratchpad Data](#3-approach-2--fine-tuned-gpt-2-on-scratchpad-data)
-4. [Approach 3 — Custom Transformer with Scratchpad Training](#4-approach-3--custom-transformer-with-scratchpad-training)
-5. [Comparison](#5-comparison)
-6. [Reproducing the Results](#6-reproducing-the-results)
-7. [Project Structure](#7-project-structure)
-
----
-
-## 1. Why This Problem Is Hard for Language Models
-
-At first glance, multiplication looks like a pattern-matching problem — exactly
-what language models are good at.  In practice it exposes three fundamental
-limits of how LMs work.
-
-### 1.1 Token Blindness
-
-Standard language models use **Byte-Pair Encoding (BPE)** tokenizers.  BPE
-merges frequent character sequences into single tokens to compress vocabulary
-size.  For natural language this is a brilliant trade-off.  For arithmetic it
-is catastrophic:
-
-```
-"1222"  →  one opaque token   (the model sees a single unit, not four digits)
-"3399"  →  one opaque token
-```
-
-Multiplication requires reasoning about **individual digit positions** and
-**carry propagation** — operations that are invisible when the digits are fused
-into a single token.  The model cannot attend to the units digit of `1222`
-independently of its thousands digit because they share one embedding vector.
-
-### 1.2 The Compression–Computation Trade-off
-
-Language models are trained to **compress** text: they learn statistical
-regularities and store them in weights.  Arithmetic, however, is
-**algorithmic** — it requires executing a fixed procedure, not recalling a
-pattern.  A 124 M-parameter model that has memorised the feel of numbers from
-web text has not memorised the carry rules of long multiplication.
-
-A language model generating `1222x3399=` has to produce `4153578` in a single
-forward pass.  Each output token is a probability distribution over the
-vocabulary — there is no dedicated "computation buffer" or register file.
-Getting seven digits right in sequence, where each digit depends on carries
-from all previous multiplications, requires a depth of sequential reasoning
-that pure next-token prediction is not designed for.
-
-### 1.3 Training Distribution Mismatch
-
-Even the largest models trained on web text see arithmetic examples only
-occasionally, and almost never for 4-digit operands.  The model has no
-reliable internal algorithm — it can only interpolate between examples it has
-seen, and the probability of having seen `1222x3399` verbatim in training data
-is essentially zero.
-
----
-
-## 2. Approach 1 — Frozen GPT-2 with Few-Shot Prompting
+## 1. Approach 1 — Frozen GPT-2 with Few-Shot Prompting
 
 **File:** `math_nlp/approaches/baseline.py`
 
 ### How It Works
 
 This approach uses GPT-2 (124 M parameters) **without any training or
-weight updates**.  Instead, four worked examples are prepended to every
+weight updates**.  Instead, some worked examples are prepended to every
 query as a few-shot context, and the model is asked to complete the pattern
 by greedy decoding:
 
