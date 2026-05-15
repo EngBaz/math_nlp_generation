@@ -154,16 +154,6 @@ the model learns to predict each token from all preceding ones. The loss is
 `CrossEntropyLoss` with `ignore_index=PAD_ID` so padding tokens do not
 contribute to the gradient.
 
-### Training Command
-
-```powershell
-# Fresh training
-python train.py --epochs 500 --batch-size 512 --lr 3e-4
-
-# Resume from checkpoint
-python train.py --epochs 300 --batch-size 512 --lr 1e-4 --resume
-```
-
 ---
 
 ## 4. Comparison
