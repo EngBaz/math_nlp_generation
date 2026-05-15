@@ -1,30 +1,3 @@
-"""Training script for the scratchpad approach.
-
-Trains a small character-level Transformer on scratchpad sequences that
-mirror long multiplication (how humans multiply):
-
-    1222x3399=|10998|109980|366600|3666000|4153578
-              ^---- model must learn to generate this part ----^
-
-Each '|'-delimited segment is one partial product (a * digit_i(b) * 10^i),
-followed by the final answer.  Teaching the model to emit these intermediate
-steps dramatically lowers the difficulty of each individual prediction.
-
-Usage
------
-    # Step 1 - generate data (do this once)
-    python generate_dataset.py --n 100000 --test-frac 0.1 --seed 0
-
-    # Step 2 - train
-    python train.py --data data/train.jsonl --epochs 50 --batch-size 512
-
-    # Step 3 - evaluate
-    python run.py --approach scratchpad --data data/test.jsonl
-
-    # Step 4 - single inference
-    python run.py --approach scratchpad --prompt 3344x1119
-"""
-
 import argparse
 import json
 from pathlib import Path
@@ -67,13 +40,11 @@ class ScratchpadDataset(Dataset):
                     continue
                 row = json.loads(line)
 
-                # Parse operands from prompt "AxB="
                 prompt = row["prompt"]
                 a_str, rest = prompt.split("x")
                 b_str = rest.rstrip("=")
                 a, b = int(a_str), int(b_str)
 
-                # Build full scratchpad string and tokenise
                 seq_str = transform.make_scratchpad(a, b)
                 tokens = (
                     [BOS_ID] + [_VOCAB[c] for c in seq_str if c in _VOCAB] + [EOS_ID]
@@ -133,8 +104,7 @@ def train(args: argparse.Namespace) -> None:
         state = torch.load(_CHECKPOINT, map_location=device, weights_only=True)
         model.load_state_dict(state)
         print(f"Resumed from checkpoint: {_CHECKPOINT}")
-        # Estimate best_loss from checkpoint so we keep saving on improvement
-        best_loss = 0.0  # will be updated after first epoch
+        best_loss = 0.0 
     elif args.resume:
         print(
             f"[warning] --resume set but no checkpoint found at {_CHECKPOINT}, starting fresh."
@@ -145,13 +115,11 @@ def train(args: argparse.Namespace) -> None:
     total_steps = args.epochs * len(loader)
 
     if args.resume:
-        # CosineAnnealingLR is restartable; OneCycleLR is not.
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
             optimizer, T_max=total_steps, eta_min=args.lr / 100
         )
-        best_loss = float("inf")  # re-evaluate from fresh run of epochs
+        best_loss = float("inf") 
     else:
-        # OneCycleLR: 10 % linear warmup then cosine decay.
         scheduler = torch.optim.lr_scheduler.OneCycleLR(
             optimizer,
             max_lr=args.lr,
@@ -170,11 +138,10 @@ def train(args: argparse.Namespace) -> None:
         for batch in loader:
             batch = batch.to(device)
 
-            # Standard LM objective: predict token t+1 given tokens 0..t
-            x = batch[:, :-1]  # input  (B, T-1)
-            y = batch[:, 1:]  # target (B, T-1)
+            x = batch[:, :-1] 
+            y = batch[:, 1:] 
 
-            logits = model(x)  # (B, T-1, V)
+            logits = model(x)
             loss = loss_fn(logits.reshape(-1, VOCAB_SIZE), y.reshape(-1))
 
             optimizer.zero_grad()
