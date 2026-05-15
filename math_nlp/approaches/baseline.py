@@ -23,8 +23,6 @@ class Transform:
         return _FEW_SHOT + text
 
     def postprocess(self, text: str) -> str:
-        # The model output is the raw generated text after the '=' sign.
-        # We take the first run of digits as the predicted number.
         m = re.search(r"\d+", text)
         return m.group(0) if m else ""
 
@@ -75,8 +73,8 @@ class Model:
             output = self._model.generate(
                 input_ids,
                 attention_mask=attention_mask,
-                max_new_tokens=12,  # 9999*9999=99980001 is 8 digits
-                do_sample=False,  # greedy -- reproducible
+                max_new_tokens=12,  
+                do_sample=False,  
                 pad_token_id=self._eos_id,
             )
         return output[0][prompt_len:].tolist()
