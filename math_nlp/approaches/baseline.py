@@ -1,29 +1,3 @@
-"""Baseline approach: few-shot prompting of a frozen GPT-2 (124 M parameters).
-
-No training is performed. We prepend several worked examples to the prompt
-and let the model complete the answer by greedy decoding.
-
-WHY THIS FAILS
---------------
-1. GPT-2's BPE tokenizer merges multi-digit numbers into opaque tokens
-   (e.g. "1222" may become a single token with no digit-level structure).
-   The model therefore cannot reason about individual digit positions or
-   carry propagation.
-
-2. GPT-2 was trained on general web text, not on arithmetic. It has no
-   internal algorithm for multiplication; it can only pattern-match
-   against arithmetic examples it saw during pretraining, which are rare
-   and mostly involve small numbers.
-
-3. Even with few-shot examples, <=1 B parameter frozen models fail on
-   4-digit x 4-digit multiplication because the task requires 7-step
-   precise computation -- well beyond what in-context pattern matching
-   can achieve.
-
-This baseline is included deliberately to motivate the design choices
-in the scratchpad approach.
-"""
-
 import re
 
 import torch
