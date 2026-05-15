@@ -164,7 +164,7 @@ contribute to the gradient.
 | ---------------------------- | ---------------- | ----------------- | --------------------- |
 | **Base model**         | GPT-2 (frozen)   | GPT-2 (trainable) | Random init           |
 | **Parameters**         | 124 M            | 124 M             | ~16.8 M               |
-| **Tokenizer**          | BPE (50 K vocab) | BPE (50 K vocab)  | Char-level (16 vocab) |
+| **Tokenizer**          | BPE | BPE | Char-level |
 | **Intermediate steps** | No               | Yes (scratchpad)  | Yes (scratchpad)      |
 | **Training time**      | None             | Hours             | Minutes               |
 
