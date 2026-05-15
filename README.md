@@ -30,13 +30,6 @@ The idea is compelling: if the model can recognise that this is a
 multiplication problem and pattern-match against the examples, it might
 produce a plausible answer.  No GPU time, no training data, instant results.
 
-### The Inference Pipeline
-
-```
-raw prompt  →  prepend few-shot header  →  GPT-2 tokenizer (BPE)
-            →  GPT-2 forward + greedy decode  →  extract first digit run
-```
-
 ### Why It Fails
 
 | Root Cause                                   | Effect                                                 |
@@ -44,13 +37,7 @@ raw prompt  →  prepend few-shot header  →  GPT-2 tokenizer (BPE)
 | BPE tokenizer merges `1222` into one token | No digit-level reasoning possible                      |
 | Weights frozen on web text                   | No arithmetic algorithm in the weights                 |
 | Pattern matching, not computation            | Answers are plausible-looking but mathematically wrong |
-| Few-shot examples are too sparse             | 4 examples cannot teach the carry rules                |
-
-The model might output `11108889` for `1222x3399=` because `3333x3333=11108889`
-appears in the few-shot context — it is recalling a superficially similar
-example, not computing.
-
-**Expected accuracy: < 1 %**
+| Few-shot examples are too sparse             | Examples cannot teach the carry rules                |
 
 ### Key Design Note
 
@@ -61,24 +48,14 @@ weights that have never learned carry propagation.
 
 ---
 
-## 3. Approach 2 — Fine-Tuned GPT-2 on Scratchpad Data
+## 2. Approach 2 — Fine-Tuned GPT-2 on Scratchpad Data
 
 **Files:** `math_nlp/approaches/finetune_gpt2.py`, `train_finetune.py`
 
 ### How It Works
 
 This approach keeps GPT-2 as the backbone but **unlocks the weights** and
-trains on 90 000 scratchpad sequences.  Each training example is not just a
-prompt–answer pair but a fully unrolled long-multiplication trace:
-
-```
-1222x3399=|10998|109980|366600|3666000|4153578
-```
-
-The four pipe-delimited numbers are the **partial products**
-(units digit × first operand, tens digit × first operand × 10, etc.).
-The final number is the answer.  By training on these sequences, GPT-2 must
-learn not just the final answer but the entire computational path.
+trains on scratchpad sequences.  
 
 ### What Changes vs. the Frozen Baseline
 
@@ -86,52 +63,27 @@ learn not just the final answer but the entire computational path.
   clipping at 1.0.
 - **Scratchpad format:** the model sees explicit intermediate steps, giving it
   a chain-of-thought scaffold to follow.
-- **Training data:** 90 000 randomly sampled 4-digit × 4-digit examples.
+- **Training data:** randomly sampled 4-digit × 4-digit examples.
 
-### Remaining Limitations
+### Main Limitation
 
-Despite fine-tuning, two structural problems remain:
+Despite fine-tuning, a structural problem remains:
 
 **1. The BPE tokeniser is still in the way.**
-Fine-tuning changes the weights but not the tokenizer.  The number `10998`
+Fine-tuning changes the weights but not the tokenizer. The number `10998`
 might be encoded as two or three BPE tokens with no consistent digit
 alignment.  The model must implicitly learn a digit-level representation
 that the tokeniser actively suppresses.
 
-**2. 124 M parameters is massive overhead for a 16-symbol task.**
-The scratchpad vocabulary is only 16 characters (`0–9`, `x`, `=`, `|`,
-`<PAD>`, `<BOS>`, `<EOS>`).  GPT-2's 768-dimensional embeddings and 12
-attention heads were built for a 50 000-token natural-language vocabulary.
-The vast majority of GPT-2's capacity is irrelevant to this task, yet all
-124 M parameters need gradient updates — making training ~40× slower than
-the purpose-built model for the same number of examples.
-
-**3. Competing priors.**
-GPT-2's pre-trained weights encode strong biases about natural language
-syntax, word co-occurrence, and style.  Fine-tuning on arithmetic must
-partially overwrite these biases.  The more the arithmetic data differs
-from the pre-training distribution, the harder it is to overcome the prior —
-a phenomenon known as **catastrophic forgetting** in reverse: the old
-knowledge resists replacement.
-
-**Expected accuracy: moderate improvement over baseline, but below the
-custom model at equivalent compute budget.**
-
-### Training Command
-
-```powershell
-python train_finetune.py --epochs 10 --batch-size 16 --lr 5e-5
-```
-
 ---
 
-## 4. Approach 3 — Custom Transformer with Scratchpad Training
+## 3. Approach 3 — Custom Transformer with Scratchpad Training
 
 **Files:** `math_nlp/approaches/scratchpad.py`, `train.py`
 
 ### How It Works
 
-This approach fixes every architectural problem identified in the previous
+This approach fixes the architectural problem identified in the previous
 two by designing the model specifically for this task from first principles.
 
 #### Step 1 — Replicate How Humans Actually Multiply
@@ -149,7 +101,7 @@ Long multiplication decomposes a hard problem into easier sub-problems:
 ```
 
 Each partial product is a single-digit × 4-digit multiplication (a much
-simpler operation) plus positional scaling.  The scratchpad serialises
+simpler operation) plus positional scaling. The scratchpad serialises
 exactly these steps:
 
 ```
@@ -190,43 +142,17 @@ A decoder-only transformer trained from scratch, sized exactly for the task:
 | Regularisation      | Pre-LayerNorm + Dropout 0.1    |
 | Output head         | Weight-tied to input embedding |
 
-Pre-LayerNorm (`norm_first=True`) is used for more stable gradients at depth.
-Weight tying reduces parameter count and acts as an implicit regulariser.
-
 #### Step 4 — Causal Language Modelling Objective
 
-Training uses standard next-token prediction.  Given a scratchpad sequence:
+Training uses standard next-token prediction. Given a scratchpad sequence:
 
 ```
 <BOS> 1 2 2 2 x 3 3 9 9 = | 1 0 9 9 8 | … | 4 1 5 3 5 7 8 <EOS>
 ```
 
-the model learns to predict each token from all preceding ones.  The loss is
+the model learns to predict each token from all preceding ones. The loss is
 `CrossEntropyLoss` with `ignore_index=PAD_ID` so padding tokens do not
 contribute to the gradient.
-
-### Why This Approach Is Superior
-
-| Problem                         | Baseline |     Fine-tuned GPT-2     |     Custom Scratchpad     |
-| ------------------------------- | :------: | :----------------------: | :-----------------------: |
-| BPE destroys digit structure    | ✗ (BPE) |         ✗ (BPE)         |      ✓ (char-level)      |
-| No digit-level attention        |    ✗    |            ✗            |            ✓            |
-| No intermediate reasoning steps |    ✗    |            ✓            |            ✓            |
-| Weights frozen on web text      |    ✗    |         partial         | ✓ (trained from scratch) |
-| Competing pre-training priors   |    —    |            ✗            |         ✓ (none)         |
-| Model capacity wasted           |    —    | ✗ (124 M for 16 tokens) |  ✓ (~17 M, right-sized)  |
-| Training speed                  | instant |   slow (~40× heavier)   |           fast           |
-
-The character-level tokeniser and the scratchpad format together give the
-model everything it needs:
-
-- **Digit identity** — each digit has a dedicated embedding.
-- **Positional information** — sinusoidal positional embeddings over character
-  positions encode the relative place value.
-- **Explicit intermediate computation** — the partial products act as
-  working memory, externalising carry arithmetic into the context window.
-
-**Expected accuracy: > 90 % exact match after sufficient training.**
 
 ### Training Command
 
@@ -240,7 +166,7 @@ python train.py --epochs 300 --batch-size 512 --lr 1e-4 --resume
 
 ---
 
-## 5. Comparison
+## 4. Comparison
 
 ### Architecture at a Glance
 
