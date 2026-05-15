@@ -1,24 +1,3 @@
-"""Skeleton inference + evaluation pipeline.
-
-Two modes (mutually exclusive):
-
-    python run.py --data data/test.jsonl
-    python run.py --prompt 3344x1119
-
-The pipeline is::
-
-    text     = format_prompt(a, b)             # canonical data side
-    pre      = transform.preprocess(text)      # placeholder: identity
-    tokens   = tokenizer.encode(pre)           # placeholder: identity
-    pred     = model.predict(tokens)           # placeholder: random integer
-    detoked  = tokenizer.decode(pred)          # placeholder: identity
-    out      = transform.postprocess(detoked)  # placeholder: identity
-
-Replace any of ``Transform`` / ``Tokenizer`` / ``Model`` with real
-implementations to turn this skeleton into a working LLM-based
-multiplier.
-"""
-
 import argparse
 import re
 from pathlib import Path
@@ -45,7 +24,7 @@ def _load_approach(approach: str):
         from math_nlp.approaches.scratchpad import Model, Tokenizer, Transform
     elif approach == "finetune_gpt2":
         from math_nlp.approaches.finetune_gpt2 import Model, Tokenizer, Transform
-    else:  # placeholder (default)
+    else:
         from math_nlp import Model, Tokenizer, Transform
     return Transform, Tokenizer, Model
 
@@ -99,8 +78,6 @@ def run_eval(
     correct = sum(p == t for p, t in zip(preds, targets))
     print(f"exact-match accuracy : {acc:.4f}  ({correct}/{len(rows)})")
 
-    # Digit-level accuracy: pad both strings to the same length (right-aligned),
-    # then count matching digit positions across all examples.
     total_digits = 0
     correct_digits = 0
     for pred, target in zip(preds, targets):
