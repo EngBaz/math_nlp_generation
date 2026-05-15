@@ -189,7 +189,7 @@ imposed by the tokenizer's inability to represent individual digits.
 
 ---
 
-## 6. Reproducing the Results
+## 5. Reproducing the Results
 
 ### Prerequisites
 
@@ -244,7 +244,7 @@ digit-level accuracy : 0.9871  (552076/559600)
 
 ---
 
-## 7. Project Structure
+## 6. Project Structure
 
 ```
 technical_math_nlp/
