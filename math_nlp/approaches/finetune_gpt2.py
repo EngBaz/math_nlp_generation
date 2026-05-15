@@ -1,30 +1,3 @@
-"""Fine-tuned GPT-2 approach: GPT-2 weights updated on scratchpad sequences.
-
-Unlike the frozen baseline (baseline.py), this approach actually fine-tunes
-GPT-2's 124 M parameters on the same scratchpad format used by scratchpad.py.
-
-WHAT CHANGES COMPARED TO THE FROZEN BASELINE
----------------------------------------------
-* Weights are updated via gradient descent -- the model specialises towards
-  digit arithmetic instead of remaining frozen on web-text patterns.
-* Uses the scratchpad format  {a}x{b}=|P0|P1|P2|P3|{answer}  so GPT-2 sees
-  explicit chain-of-thought steps during training.
-
-REMAINING LIMITATIONS COMPARED TO THE CUSTOM SCRATCHPAD MODEL
---------------------------------------------------------------
-* GPT-2's BPE tokenizer still merges digit strings into opaque tokens
-  (e.g. "1234" → 1 token), so the model has less digit-positional structure
-  than the character-level tokenizer used in scratchpad.py.
-* 124 M parameters vs ~3-16 M -- training is much heavier for similar
-  sequence counts.  Expect ~40x longer training time per epoch.
-* GPT-2's pre-training distribution (natural language) is far from arithmetic,
-  so fine-tuning must overcome a strong prior.
-
-Run train_finetune.py before evaluating:
-    python train_finetune.py --epochs 10 --batch-size 16 --lr 5e-5
-    python run.py --approach finetune_gpt2 --data data/test.jsonl
-"""
-
 import re
 from pathlib import Path
 
@@ -57,7 +30,6 @@ class Transform:
         return "".join(parts)
 
     def preprocess(self, text: str) -> str:
-        # Identity: prompt already in the right format ("AxB=").
         return text
 
     def postprocess(self, text: str) -> str:
@@ -70,7 +42,6 @@ class Transform:
             seg = seg.strip()
             if re.fullmatch(r"\d+", seg):
                 return seg
-        # Fallback: last digit run anywhere in the output.
         nums = re.findall(r"\d+", text)
         return nums[-1] if nums else ""
 
@@ -144,8 +115,8 @@ class Model:
             output = self._model.generate(
                 input_ids,
                 attention_mask=attention_mask,
-                max_new_tokens=60,  # scratchpad is ~40 BPE tokens
-                do_sample=False,  # greedy -- reproducible
+                max_new_tokens=60,
+                do_sample=False,
                 pad_token_id=self._tokenizer.eos_token_id,
             )
         return output[0][prompt_len:].tolist()
