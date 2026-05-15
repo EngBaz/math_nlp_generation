@@ -197,8 +197,7 @@ imposed by the tokenizer's inability to represent individual digits.
 # Create virtual environment and install dependencies
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install torch --index-url https://download.pytorch.org/whl/cu128
-pip install transformers
+pip install -r requirements.txt
 ```
 
 ### Generate the Dataset
