@@ -14,7 +14,7 @@ Three progressively better approaches are implemented and compared here, each on
 ### How It Works
 
 This approach uses GPT-2 (124 M parameters) **without any training or
-weight updates**.  Instead, some worked examples are prepended to every
+weight updates**. Instead, some worked examples are prepended to every
 query as a few-shot context, and the model is asked to complete the pattern
 by greedy decoding:
 
@@ -28,7 +28,7 @@ by greedy decoding:
 
 The idea is compelling: if the model can recognise that this is a
 multiplication problem and pattern-match against the examples, it might
-produce a plausible answer.  No GPU time, no training data, instant results.
+produce a plausible answer. No GPU time, no training data, instant results.
 
 ### Why It Fails
 
@@ -42,7 +42,7 @@ produce a plausible answer.  No GPU time, no training data, instant results.
 ### Key Design Note
 
 This baseline is intentionally included to make a point: **the failure is
-architectural, not a matter of prompt quality**.  No number of few-shot
+architectural, not a matter of prompt quality**. No number of few-shot
 examples can compensate for a tokenizer that destroys digit structure and
 weights that have never learned carry propagation.
 
@@ -72,7 +72,7 @@ Despite fine-tuning, a structural problem remains:
 **1. The BPE tokeniser is still in the way.**
 Fine-tuning changes the weights but not the tokenizer. The number `10998`
 might be encoded as two or three BPE tokens with no consistent digit
-alignment.  The model must implicitly learn a digit-level representation
+alignment. The model must implicitly learn a digit-level representation
 that the tokeniser actively suppresses.
 
 ---
@@ -123,7 +123,7 @@ _VOCAB = {"<PAD>": 0, "<BOS>": 1, "<EOS>": 2,
 ```
 
 `1222` encodes as four separate tokens `[4, 5, 5, 5]`.  Every digit has its
-own embedding vector and can receive its own attention weight.  The model can
+own embedding vector and can receive its own attention weight. The model can
 literally attend to "the hundreds digit of the first operand" independently.
 
 #### Step 3 — A Purpose-Built Model
@@ -171,7 +171,7 @@ contribute to the gradient.
 ### The Core Lesson
 
 The progression from Approach 1 → 2 → 3 is not just about adding more
-training.  Each step fixes a **different structural problem**:
+training. Each step fixes a **different structural problem**:
 
 ```
 Approach 1 → Approach 2:  add weight updates + chain-of-thought format
