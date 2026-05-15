@@ -249,8 +249,8 @@ digit-level accuracy : 0.9871  (552076/559600)
 ```
 technical_math_nlp/
 ├── data/
-│   ├── train.jsonl            # 90 K training examples
-│   └── test.jsonl             # 10 K held-out test examples
+│   ├── train.jsonl            # training examples
+│   └── test.jsonl             # held-out test examples
 ├── checkpoints/
 │   ├── scratchpad.pt          # best checkpoint from train.py
 │   └── finetune_gpt2.pt       # best checkpoint from train_finetune.py
