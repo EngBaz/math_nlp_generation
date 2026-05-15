@@ -1,73 +1,3 @@
-"""Scratchpad approach: small transformer trained from scratch.
-
-DESIGN RATIONALE
-----------------
-
-Step 0 -- How do humans multiply?
-    Humans use *long multiplication*: they break the second operand into
-    individual digits, multiply each digit by the first operand (scaled by
-    its positional power of 10), then sum the partial products.
-
-    Example:  1222 x 3399
-        1222 * 9 * 10^0 =   10998
-        1222 * 9 * 10^1 =  109980
-        1222 * 3 * 10^2 =  366600
-        1222 * 3 * 10^3 = 3666000
-        sum              = 4153578
-
-    The key insight: each intermediate step is a much simpler sub-problem
-    (single-digit * 4-digit, then addition) that a sequence model can learn.
-
-TOKENIZATION
-------------
-We use a *character-level* tokenizer over the 13-character alphabet
-{0-9, x, =, |} plus three special tokens <PAD>, <BOS>, <EOS>.
-Total vocabulary size: 16 tokens.
-
-Why not BPE?
-    BPE merges common character sequences into single tokens.  For digit
-    strings this is harmful: "1222" might become one opaque token, stripping
-    the model of any digit-positional information.  Character-level
-    tokenization gives every digit its own embedding and forces the model
-    to reason at digit granularity.
-
-DATA TRANSFORMATION
--------------------
-Training sequences use a scratchpad format that serialises the long-
-multiplication steps as pipe-separated values:
-
-    1222x3399=|10998|109980|366600|3666000|4153578
-
-The four partial products come before the final answer.  The separator '|'
-acts as a step boundary -- a one-token "chain-of-thought" signal.
-
-During inference the model receives "1222x3399=" and autoregressively
-generates the rest.  postprocess() strips everything except the last
-number (the final answer).
-
-MODEL
------
-Decoder-only Transformer, ~3.2 M parameters:
-    vocab_size  = 16
-    d_model     = 256
-    n_heads     = 8
-    n_layers    = 6
-    d_ff        = 512
-    max_seq_len = 64
-    dropout     = 0.1
-    weight tying between token embedding and output head
-
-Maximum sequence length calculation:
-    "9999x9999=" = 10 chars
-    "|89991"     =  6 chars   (9999*9*1)
-    "|899910"    =  7 chars   (9999*9*10)
-    "|8999100"   =  8 chars   (9999*3*100  -- max when digit<=9)
-    "|89991000"  =  9 chars   (9999*9*1000)
-    "|99980001"  =  9 chars   (final answer, max 8 digits)
-    BOS + EOS    =  2
-    Total max    = 51 tokens  -- well within max_seq_len=64
-"""
-
 import re
 from pathlib import Path
 
@@ -142,7 +72,6 @@ class Transform:
         return "".join(parts)
 
     def preprocess(self, text: str) -> str:
-        # Identity: prompt already in the right format for the model.
         return text
 
     def postprocess(self, text: str) -> str:
@@ -155,7 +84,6 @@ class Transform:
             seg = seg.strip()
             if re.fullmatch(r"\d+", seg):
                 return seg
-        # Fallback: take the last digit run anywhere in the text.
         nums = re.findall(r"\d+", text)
         return nums[-1] if nums else ""
 
@@ -192,7 +120,7 @@ class TransformerLM(nn.Module):
             dim_feedforward=_D_FF,
             dropout=0.1,
             batch_first=True,
-            norm_first=True,  # Pre-LN: more stable gradients
+            norm_first=True,
         )
         self.transformer = nn.TransformerEncoder(
             layer, num_layers=_N_LAYERS, enable_nested_tensor=False
@@ -200,8 +128,6 @@ class TransformerLM(nn.Module):
         self.ln_f = nn.LayerNorm(_D_MODEL)
         self.head = nn.Linear(_D_MODEL, VOCAB_SIZE, bias=False)
 
-        # Weight tying: share embedding and output weights.
-        # Reduces parameters and improves generalisation on small vocabularies.
         self.head.weight = self.tok_emb.weight
 
         self._init_weights()
@@ -219,7 +145,6 @@ class TransformerLM(nn.Module):
         B, T = x.shape
         pos = torch.arange(T, device=x.device).unsqueeze(0)  # (1, T)
 
-        # Causal mask: position i cannot attend to position j > i.
         causal_mask = nn.Transformer.generate_square_subsequent_mask(T, device=x.device)
 
         h = self.drop(self.tok_emb(x) + self.pos_emb(pos))
@@ -277,4 +202,4 @@ class Model:
                 break
             ids.append(next_id)
 
-        return ids[prompt_len:]  # completion tokens only
+        return ids[prompt_len:]
