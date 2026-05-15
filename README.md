@@ -179,7 +179,6 @@ Approach 1 → Approach 2:  add weight updates + chain-of-thought format
                            STILL BROKEN: tokenizer destroys digit structure
 
 Approach 2 → Approach 3:  replace BPE with char-level tokenizer
-                           replace 124 M general model with 17 M task-specific model
                            FIX: digit structure preserved, capacity right-sized
                            RESULT: model can actually reason digit-by-digit
 ```
